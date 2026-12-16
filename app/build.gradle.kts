@@ -4,6 +4,8 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
+    // Pratica 11: KSP (gera o código do Room)
+    alias(libs.plugins.ksp)
 
     // Deve vir depois dos outros plugins (Bug)
     id("com.google.android.libraries.mapsplatform.secrets-gradle-plugin")
@@ -41,8 +43,8 @@ android {
         }
     }
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
+        sourceCompatibility = JavaVersion.VERSION_21
+        targetCompatibility = JavaVersion.VERSION_21
     }
     buildFeatures {
         compose = true
@@ -71,6 +73,11 @@ dependencies {
 
     // Pratica 10: WorkManager (tarefas em background)
     implementation(libs.androidx.work.runtime.ktx)
+
+    // Pratica 11: Room (banco de dados local)
+    implementation(libs.androidx.room.runtime)
+    implementation(libs.androidx.room.ktx)
+    ksp(libs.androidx.room.compiler)
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
