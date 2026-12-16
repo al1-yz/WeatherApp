@@ -69,6 +69,9 @@ dependencies {
     // Pratica 9: Coil (imagens da rede)
     implementation(libs.coil.compose)
 
+    // Pratica 10: WorkManager (tarefas em background)
+    implementation(libs.androidx.work.runtime.ktx)
+
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.material3)
