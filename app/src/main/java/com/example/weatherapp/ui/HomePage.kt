@@ -15,6 +15,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBox
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -54,8 +56,20 @@ fun HomePage(modifier: Modifier = Modifier, viewModel: MainViewModel) {
                 )
                 Column {
                     Spacer(modifier = modifier.size(12.dp))
-                    Text( text = viewModel.city ?: "Selecione uma cidade...",
-                        fontSize = 28.sp )
+                    // Prática 10: cidade selecionada e ícone de monitoramento ao lado do nome
+                    val city = viewModel.cities.find { it.name == viewModel.city }
+                    val icon = if (city?.monitored == true) Icons.Filled.Notifications
+                               else Icons.Outlined.Notifications
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text( text = viewModel.city ?: "Selecione uma cidade...",
+                            fontSize = 28.sp )
+                        Spacer(modifier = Modifier.size(8.dp))
+                        Icon( imageVector = icon, contentDescription = "Monitorada?",
+                            modifier = Modifier.size(32.dp).clickable {
+                                viewModel.update(city = city!!.copy(monitored = !city.monitored))
+                            }
+                        )
+                    }
                     viewModel.city?.let { name ->
                         val weather = viewModel.weather(name)
                         Spacer(modifier = modifier.size(12.dp))

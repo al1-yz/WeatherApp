@@ -17,7 +17,6 @@ import androidx.core.graphics.scale
 import com.example.weatherapp.R
 import com.example.weatherapp.MainViewModel
 import com.google.android.gms.maps.model.BitmapDescriptorFactory
-import com.google.android.gms.maps.model.LatLng
 import com.google.maps.android.compose.GoogleMap
 import com.google.maps.android.compose.MapProperties
 import com.google.maps.android.compose.MapUiSettings
@@ -30,9 +29,6 @@ fun MapPage(
     modifier: Modifier = Modifier,
     viewModel: MainViewModel
 ) {
-    val recife = remember { MarkerState(LatLng(-8.05, -34.9)) }
-    val caruaru = remember { MarkerState( LatLng(-8.27, -35.98)) }
-    val joaopessoa = remember { MarkerState( LatLng(-7.12, -34.84)) }
     val camPosState = rememberCameraPositionState ()
     val context = LocalContext.current
     val hasLocationPermission by remember {
