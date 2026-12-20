@@ -16,11 +16,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -31,6 +35,13 @@ fun CityDialog(
     onDismiss: () -> Unit,
     onConfirm: (city: String) -> Unit,
     viewModel: CityDialogViewModel) {
+    LaunchedEffect(Unit) {
+        viewModel.reset() // limpa consulta anterior
+    }
+
+    val query by viewModel.query.collectAsStateWithLifecycle("")
+    val loading by viewModel.loading.collectAsStateWithLifecycle(false)
+    val suggestions by viewModel.suggestions.collectAsStateWithLifecycle(emptyList())
 
     Dialog(onDismissRequest = { onDismiss() } ) {
         Surface( shape = RoundedCornerShape(16.dp) ) {
@@ -49,19 +60,22 @@ fun CityDialog(
                 OutlinedTextField(
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text(text = "Nome da cidade") },
-                    value = viewModel.query,
+                    value = query,
                     onValueChange = {
-                        viewModel.onQueryChanged(it)
+                        viewModel.changeQuery(it)
                     })
                 Spacer(modifier = Modifier.height(12.dp))
-                if (viewModel.query.length < 3) {
+                if (query.trim().length < 3) {
                     Text(text = "Digite pelo menos 3 letras do nome de uma cidade")
-                } else if (viewModel.suggestions.isEmpty()) {
+                } else if (loading) {
+                    // Prática 12: indicador enquanto a busca (com debounce) está em andamento
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                } else if (suggestions.isEmpty()) {
                     Text(text = "Nenhuma cidade encontrada")
                 } else {
                     // Altura máxima para o botão OK continuar visível com muitas sugestões
                     LazyColumn(modifier = Modifier.heightIn(max = 250.dp)) {
-                        items(viewModel.suggestions) { city ->
+                        items(suggestions) { city ->
                             ListItem(
                                 headlineContent = { Text(city.name!!) },
                                 supportingContent = {
@@ -75,7 +89,7 @@ fun CityDialog(
                 }
                 Spacer(modifier = Modifier.height(20.dp))
                 Button(
-                    onClick = { onConfirm(viewModel.query) },
+                    onClick = { onConfirm(query) },
                     modifier = Modifier.fillMaxWidth().height(50.dp)
                 ) { Text(text = "OK") }
             }

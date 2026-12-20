@@ -132,8 +132,7 @@ class MainActivity : ComponentActivity() {
                     floatingActionButton = {
                         if (showButton) {
                             FloatingActionButton(onClick = {
-                                // Limpa a consulta anterior antes de abrir o diálogo
-                                cityDialogViewModel.onQueryChanged("")
+                                // Prática 12: o próprio CityDialog limpa a consulta (reset)
                                 showDialog = true
                             }) {
                                 Icon(Icons.Default.Add, contentDescription = "Adicionar")
