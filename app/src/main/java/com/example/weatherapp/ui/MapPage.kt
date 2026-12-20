@@ -3,6 +3,8 @@ package com.example.weatherapp.ui
 import android.content.pm.PackageManager
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import com.example.weatherapp.model.Weather
@@ -47,10 +49,20 @@ fun MapPage(
         properties = MapProperties(isMyLocationEnabled = hasLocationPermission),
         uiSettings = MapUiSettings(myLocationButtonEnabled = true)
     ) {
-        viewModel.cities.forEach {
+        // Prática 12: cidades e clima vêm dos flows do ViewModel
+        val cities = viewModel.cities.collectAsStateWithLifecycle(emptyMap()).value
+        val weatherMap = viewModel.weather
+            .collectAsStateWithLifecycle(emptyMap()).value
+        cities.values.forEach {
             key(it.name) {
                 if (it.location != null) {
-                    val weather = viewModel.weather(it.name)
+                    val weather = weatherMap[it.name]?:Weather.LOADING
+                    LaunchedEffect(it.name) {
+                        viewModel.loadWeather(it.name)
+                    }
+                    LaunchedEffect(weather) {
+                        viewModel.loadBitmap(it.name)
+                    }
                     val image = weather.bitmap ?:
                         getDrawable(context, R.drawable.loading)!!.toBitmap()
                     val icon = BitmapDescriptorFactory

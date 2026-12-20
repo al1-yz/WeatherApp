@@ -28,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.core.util.Consumer
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.weatherapp.api.WeatherService
 import com.example.weatherapp.db.fb.FBDatabase
@@ -66,6 +67,8 @@ class MainActivity : ComponentActivity() {
             val viewModel : MainViewModel = viewModel(
                 factory = MainViewModelFactory(repository, weatherService, monitor)
             )
+            // Prática 12: usuário lido do flow do ViewModel
+            val user = viewModel.user.collectAsStateWithLifecycle(null).value
             // Prática 10: abre a cidade da notificação clicada na HomePage
             DisposableEffect(Unit) {
                 val listener = Consumer<Intent> { intent ->
@@ -104,7 +107,7 @@ class MainActivity : ComponentActivity() {
                 Scaffold(
                     topBar = {
                         TopAppBar(
-                            title = { Text("Bem-vindo/a! " + (viewModel.user?.name ?: "")) },
+                            title = { Text("Bem-vindo/a! " + (user?.name ?: "")) },
                             actions = {
                                 IconButton( onClick = {
                                     Firebase.auth.signOut()

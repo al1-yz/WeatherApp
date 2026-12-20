@@ -1,41 +1,31 @@
 package com.example.weatherapp
 
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
 import com.example.weatherapp.api.WeatherService
 import com.example.weatherapp.api.toForecast
 import com.example.weatherapp.api.toWeather
-import com.example.weatherapp.model.Forecast
 import com.example.weatherapp.model.City
-import com.example.weatherapp.model.User
+import com.example.weatherapp.model.Forecast
 import com.example.weatherapp.model.Weather
 import com.example.weatherapp.monitor.ForecastMonitor
 import com.example.weatherapp.repo.Repository
 import com.example.weatherapp.ui.nav.Route
 import com.google.android.gms.maps.model.LatLng
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
-class MainViewModel (private val repository: Repository,
-                     private val service : WeatherService,
-                     private val monitor: ForecastMonitor): ViewModel(), Repository.Listener {
-    // As cidades vêm do Repository (Firebase + Room); um map nome -> cidade facilita atualizar uma cidade.
-    private val _cities = mutableStateMapOf<String, City>()
-    val cities : List<City> by derivedStateOf {
-        _cities.values.toList().sortedBy { it.name }
-    }
-
-    private val _weather = mutableStateMapOf<String, Weather>()
-
-    private val _forecast = mutableStateMapOf<String, List<Forecast>?>()
-
-    // Página atual; a MainActivity navega sempre que este valor muda
-    private var _page = mutableStateOf<Route>(Route.Home)
-    var page: Route
-        get() = _page.value
-        set(tmp) { _page.value = tmp }
+class MainViewModel (private val repo: Repository, private val service : WeatherService,
+                     private val monitor : ForecastMonitor): ViewModel() {
 
     // Cidade selecionada na lista, cuja previsão aparece na HomePage
     private var _city = mutableStateOf<String?>(null)
@@ -43,94 +33,93 @@ class MainViewModel (private val repository: Repository,
         get() = _city.value
         set(tmp) { _city.value = tmp }
 
-    private val _user = mutableStateOf<User?> (null)
-    val user : User?
-        get() = _user.value
+    // Página atual; a MainActivity navega sempre que este valor muda
+    private var _page = mutableStateOf<Route>(Route.Home)
+    var page: Route
+        get() = _page.value
+        set(tmp) { _page.value = tmp }
 
-    init {
-        repository.setListener(this)
+    private val _cities : Flow<Map<String, City>> = repo.cities.map {
+        cityList -> cityList.associateBy { it.name }
     }
+    val cities = _cities.stateIn(viewModelScope, SharingStarted.Lazily, emptyMap())
+
+    private val _weather = MutableStateFlow<Map<String, Weather>>(emptyMap())
+    val weather = _weather.asSharedFlow()
+
+    private val _forecast = MutableStateFlow<Map<String, List<Forecast>?>>(emptyMap())
+    val forecast = _forecast.asSharedFlow()
+
+    val user = repo.user.stateIn(viewModelScope, SharingStarted.Lazily, null)
 
     fun remove(city: City) {
-        repository.remove(city)
-    }
-
-    fun update(city: City) {
-        repository.update(city)
-    }
-
-    fun addCity(name: String) {
-        service.getLocation(name) { lat, lng ->
-            if (lat != null && lng != null) {
-                repository.add(City(name=name, location=LatLng(lat, lng)))
-            }
-        }
-    }
-
-    fun addCity(location: LatLng) {
-        service.getName(location.latitude, location.longitude) { name ->
-            if (name != null) {
-                repository.add(City(name = name, location = location))
-            }
-        }
-    }
-
-    override fun onUserLoaded(user: User) {
-        _user.value = user
-    }
-
-    override fun onUserSignOut() {
-        // Prática 10: cancela workers e notificações pendentes ao deslogar
-        monitor.cancelAll()
-    }
-
-    override fun onCityAdded(city: City) {
-        _cities[city.name] = city
-        monitor.updateCity(city)
-    }
-
-    override fun onCityUpdated(city: City) {
-        _cities.remove(city.name)
-        _cities[city.name] = city
-        monitor.updateCity(city)
-    }
-
-    override fun onCityRemoved(city: City) {
-        _cities.remove(city.name)
+        repo.remove(city)
         monitor.cancelCity(city)
     }
 
-    fun weather (name: String) = _weather.getOrPut(name) {
-        loadWeather(name)
-        Weather.LOADING // retorno
+    fun update(city: City) {
+        repo.update(city)
+        monitor.updateCity(city)
     }
 
-    fun forecast (name: String) = _forecast.getOrPut(name) {
-        loadForecast(name)
-        emptyList() // return
+    // Como antes da Prática 12, só salva a cidade se a API achar a localização
+    // (o PDF salvaria com location = null, que vira 0,0 no Firebase).
+    // runCatching (como em loadWeather): sem internet, execute() lança exceção e,
+    // sem tratamento, a corrotina derrubaria o app.
+    fun addCity(name: String) = viewModelScope.launch(Dispatchers.IO) {
+        val location = runCatching { service.getLocation(name) }.getOrNull()
+        if (location != null) repo.add(City( name = name, location = location))
     }
 
-    private fun loadForecast(name: String) {
-        service.getForecast(name) { apiForecast ->
-            apiForecast?.let {
-                _forecast[name] = apiForecast.toForecast()
+    fun addCity(location: LatLng) = viewModelScope.launch(Dispatchers.IO) {
+        val name = runCatching {
+            service.getName(location.latitude, location.longitude)
+        }.getOrNull()
+        if (name != null) repo.add(City( name = name, location = location))
+    }
+
+    fun loadWeather(name: String) {
+        if (_weather.value[name] != null) return
+
+        viewModelScope.launch(Dispatchers.Main) {
+            // Status temporário: carregando
+            _weather.update { current -> current + (name to Weather.LOADING) }
+
+            runCatching {
+                service.getWeather(name)?.toWeather()
+            }.onSuccess { weather ->
+                _weather.update { curr -> curr + (name to (weather?:Weather.ERROR)) }
+            }.onFailure { e ->
+                _weather.update { curr -> curr + (name to Weather.ERROR) }
             }
         }
     }
 
-    private fun loadWeather(name: String) {
-        service.getWeather(name) { apiWeather ->
-            apiWeather?.let {
-                _weather[name] = apiWeather.toWeather()
-                loadBitmap(name)
+    fun loadForecast(name: String) {
+        if (_forecast.value[name] != null) return
+
+        viewModelScope.launch(Dispatchers.Main) {
+            runCatching {
+                service.getForecast(name)?.toForecast()
+            }.onSuccess { forecast ->
+                _forecast.update { curr -> curr + (name to (forecast?:emptyList())) }
+            }.onFailure { e ->
+                _forecast.update { curr -> curr + (name to emptyList()) }
             }
         }
     }
 
-    private fun loadBitmap(name: String) {
-        _weather[name]?.let { weather ->
-            service.getBitmap(weather.imgUrl) { bitmap ->
-                _weather[name] = weather.copy(bitmap = bitmap)
+    fun loadBitmap(name: String) {
+        val weather = _weather.value[name]
+        if (weather == null || weather == Weather.LOADING || weather == Weather.ERROR ||
+            weather.bitmap != null
+        ) return
+
+        viewModelScope.launch(Dispatchers.Main) {
+            runCatching {
+                service.getBitmap(weather.imgUrl)
+            }.onSuccess { bitmap ->
+                _weather.update { curr -> curr + (name to weather.copy(bitmap = bitmap)) }
             }
         }
     }

@@ -5,8 +5,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
 import com.example.weatherapp.api.APILocation
 import com.example.weatherapp.api.WeatherService
+import kotlinx.coroutines.launch
 
 class CityDialogViewModel( private val service: WeatherService ) : ViewModel() {
     var query by mutableStateOf("")
@@ -21,8 +23,8 @@ class CityDialogViewModel( private val service: WeatherService ) : ViewModel() {
         if (value.length < 3) {
             suggestions = emptyList()
         } else {
-            service.cancelAll()
-            service.search(query) { res ->
+            viewModelScope.launch {
+                val res = runCatching { service.search(value) }.getOrNull()
                 val cities = res?.filter { it.name != null }
                 cities?.let { suggestions = cities.toList() }
             }

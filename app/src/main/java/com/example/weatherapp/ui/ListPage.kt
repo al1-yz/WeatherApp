@@ -21,6 +21,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
@@ -86,14 +88,21 @@ fun ListPage(
     // O PDF usa LocalContext.current as? Activity; o lint acusa erro (ContextCastToActivity)
     // e recomenda LocalActivity, que usamos desde a Prática 1.
     val activity = LocalActivity.current
-    val cityList = viewModel.cities
+    // Prática 12: cidades e clima vêm dos flows do ViewModel
+    val cityMap = viewModel.cities.collectAsStateWithLifecycle(emptyMap()).value
+    val cityList = cityMap.values.toList().sortedBy { it.name }
+    val weatherMap = viewModel.weather.collectAsStateWithLifecycle(emptyMap()).value
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
             .padding(8.dp)
     ) {
         items(items = cityList, key = { it.name }) { city ->
-            CityItem(city = city, weather = viewModel.weather(city.name), onClose = {
+            LaunchedEffect(city.name) {
+                viewModel.loadWeather(city.name)
+            }
+            val weather = weatherMap[city.name]?:Weather.LOADING
+            CityItem(city = city, weather = weather, onClose = {
                 viewModel.remove(city)
             }, onClick = {
                 viewModel.city = city.name

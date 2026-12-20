@@ -20,6 +20,8 @@ import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -32,6 +34,7 @@ import coil.compose.AsyncImage
 import com.example.weatherapp.MainViewModel
 import com.example.weatherapp.R
 import com.example.weatherapp.model.Forecast
+import com.example.weatherapp.model.Weather
 import java.text.DecimalFormat
 
 @Composable
@@ -47,19 +50,30 @@ fun HomePage(modifier: Modifier = Modifier, viewModel: MainViewModel) {
                     textAlign = TextAlign.Center, fontSize = 28.sp )
             }
         } else {
+            // Prática 12: dados lidos dos flows do ViewModel
+            val cities = viewModel.cities.collectAsStateWithLifecycle(emptyMap()).value
+            val city = cities[viewModel.city!!]
+            val weather = viewModel.weather.collectAsStateWithLifecycle(emptyMap())
+                .value[viewModel.city!!] ?: Weather.LOADING
+            val icon = if (city?.monitored == true) Icons.Filled.Notifications else
+                Icons.Outlined.Notifications
+            val forecasts = viewModel.forecast.collectAsStateWithLifecycle(emptyMap())
+                .value[viewModel.city!!]
+            LaunchedEffect(viewModel.city!!) {
+                viewModel.loadForecast(viewModel.city!!)
+                // Fora do PDF: o clima só era carregado pela lista/mapa; ao abrir pela
+                // notificação a Home ficaria sem clima.
+                viewModel.loadWeather(viewModel.city!!)
+            }
             Row {
                 AsyncImage( // Substitui o Icon
-                    model = viewModel.weather(viewModel.city!!).imgUrl,
+                    model = weather.imgUrl,
                     modifier = modifier.size(140.dp),
                     error = painterResource(id = R.drawable.loading),
                     contentDescription = "Imagem"
                 )
                 Column {
                     Spacer(modifier = modifier.size(12.dp))
-                    // Prática 10: cidade selecionada e ícone de monitoramento ao lado do nome
-                    val city = viewModel.cities.find { it.name == viewModel.city }
-                    val icon = if (city?.monitored == true) Icons.Filled.Notifications
-                               else Icons.Outlined.Notifications
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text( text = viewModel.city ?: "Selecione uma cidade...",
                             fontSize = 28.sp )
@@ -70,18 +84,15 @@ fun HomePage(modifier: Modifier = Modifier, viewModel: MainViewModel) {
                             }
                         )
                     }
-                    viewModel.city?.let { name ->
-                        val weather = viewModel.weather(name)
-                        Spacer(modifier = modifier.size(12.dp))
-                        Text( text = weather.desc,
-                            fontSize = 22.sp )
-                        Spacer(modifier = modifier.size(12.dp))
-                        Text( text = "Temp: " + weather.temp + "℃",
-                            fontSize = 22.sp )
-                    }
+                    Spacer(modifier = modifier.size(12.dp))
+                    Text( text = weather.desc,
+                        fontSize = 22.sp )
+                    Spacer(modifier = modifier.size(12.dp))
+                    Text( text = "Temp: " + weather.temp + "℃",
+                        fontSize = 22.sp )
                 }
             }
-            viewModel.forecast(viewModel.city!!)?.let { forecasts ->
+            forecasts?.let { forecasts ->
                 LazyColumn {
                     items(items = forecasts, key = {it.date}) { forecast ->
                         ForecastItem(forecast, onClick = { })
